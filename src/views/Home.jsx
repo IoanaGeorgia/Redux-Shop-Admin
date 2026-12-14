@@ -1,11 +1,11 @@
 import { useLayoutEffect, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Outlet, ScrollRestoration, useLocation } from "react-router-dom";
-import styles from "../styles/Home.module.css";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Loading from "../components/Loading"; 
 import { userService } from "../services/userService";
+import NotificationContainer from "../components/NotificationContainer";
 
 function Home() {
   const { pathname } = useLocation();
@@ -30,18 +30,19 @@ function Home() {
 
   if (isCheckingAuth) {
     return (
-      <div className={styles.mainWrapper} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+      <div className="mainWrapper" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
         <Loading size="lg" />
       </div>
     );
   }
 
   return (
-    <div className={styles.mainWrapper}>
+    <div className="mainWrapper">
       <Header />
-      <div className={styles.outletWrapper}>
+      <div className="outletWrapper">
         <Outlet />
       </div>
+      <NotificationContainer />
       <Footer />
       <ScrollRestoration />
     </div>

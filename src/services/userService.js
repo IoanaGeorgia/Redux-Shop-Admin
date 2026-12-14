@@ -4,10 +4,10 @@ import { setAuthVals } from '../AuthSlice';
 class UserService {
   async fetchCurrentUser(dispatch) {
     try {
-      const response = await api.get('/api/auth/me', {}, true);
+      const response = await api.get('/api/admin/meBackend', {}, true);
       const data = response.data || response;
 
-      if (data && (data.user || data.username || data.email)) {
+      if (data && (data.user || data.firstName || data.lastName || data.email)) {
         const userData = data.user || data;
         dispatch(setAuthVals(userData));
         return userData;

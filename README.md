@@ -1,12 +1,10 @@
-CasaFashion
-
-React + Node.js + PostgreSQL 
-
-test user credentials:
-kaeya@alberich.com
-kaeya#1234
 
 
-todo:
-implement search for products
-when click outside, close the cart
+Admin:
+otto@apocalypse.com
+Otto#1234
+
+
+to do:
+add order
+search products

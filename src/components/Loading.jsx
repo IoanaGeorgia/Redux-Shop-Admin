@@ -1,24 +1,17 @@
-
 function Loading({ size = 'default' }) {
+  const sizeClass = size === 'sm' || size === 'md' ? ` ${size}` : '';
 
-  if (size === "md") {
-    return (
-      <div className='loading md'> Loading... </div>
-    )
-  }
-  if (size === "sm") {
-    return (
-      <div className='loading sm'> Loading... </div>
-    )
-  }
-  else {
-    return (
-      <div className='loading'> Loading... </div>
-
-    );
-  }
-
-
+  return (
+    <div className={`loading${sizeClass}`} role="status" aria-label="Se încarcă">
+      <span className="loading-dots" aria-hidden="true">
+        <span className="loading-dot" />
+        <span className="loading-dot" />
+        <span className="loading-dot" />
+        <span className="loading-dot" />
+        <span className="loading-dot" />
+      </span>
+    </div>
+  );
 }
 
 export default Loading;

@@ -1,165 +1,297 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import styles from "../styles/ProductPage.module.css";
-import { api } from "../services/apiService";
-import { useDispatch, useSelector } from "react-redux"; 
-import { add, selectCartItems } from "../ItemSlice"; 
-import Loading from "../components/Loading";
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { api } from '../services/apiService';
+import { notification } from '../services/notificationService';
+import Loading from '../components/Loading';
 
-function ProductPage() {
-  const [product, setProduct] = useState(null);
-  const [selectedOptions, setSelectedOptions] = useState({});
-  const [isLoading, setIsLoading] = useState(false);
-  const [isError, setIsError] = useState(false);
-
+export default function ProductPage() {
   const { id } = useParams();
-  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const isEditing = Boolean(id);
 
-  const cartItems = useSelector(selectCartItems);
+  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    topProduct: false,
+    options: [],
+    variants: []
+  });
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    async function callForItems() {
-      setIsError(false);
-      setIsLoading(true);
-
-      try {
-        const response = await api.get(`/api/products/${id}`, { signal: controller.signal });
-        const computedData = response.data || response;
-
-        setProduct(computedData);
-
-        if (computedData?.variants?.[0]?.combinations) {
-          setSelectedOptions(computedData.variants[0].combinations);
-        }
-      } catch (e) {
-        if (e.name !== 'AbortError') {
-          setIsError(true);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      }
+    if (isEditing) {
+      setFetching(true);
+      api.get(`/api/admin/product/${id}`)
+        .then((res) => {
+          const prod = res.data?.data || res.data || res;
+          setFormData({
+            name: prod.name || '',
+            description: prod.description || '',
+            topProduct: Boolean(prod.topProduct),
+            options: (prod.options || []).map(opt => ({
+              id: opt.id,
+              name: opt.name,
+              values: opt.values.map(v => v.value)
+            })),
+            variants: (prod.variants || []).map(v => ({
+              id: v.id,
+              sku: v.sku || '',
+              price: v.price || '',
+              stock: v.stock || '',
+              image: v.image || '',
+              combinations: v.combinations || {}
+            }))
+          });
+          setFetching(false);
+        })
+        .catch((err) => {
+          const msg = err.response?.data?.error || err.message || 'Failed to fetch product';
+          setError(msg);
+          notification.error(msg);
+          setFetching(false);
+        });
     }
+  }, [id, isEditing]);
 
-    callForItems();
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    let parsedValue = value;
+    if (value === 'true') parsedValue = true;
+    if (value === 'false') parsedValue = false;
 
-    return () => {
-      controller.abort();
-    };
-  }, [id]);
+    setFormData((prev) => ({ ...prev, [name]: parsedValue }));
+  };
 
-  const activeVariant = product?.variants?.find((variant) =>
-    Object.entries(selectedOptions).every(
-      ([key, value]) => variant.combinations[key] === value
-    )
-  );
-
-  const handleOptionChange = (optionName, value) => {
-    setSelectedOptions((prev) => ({
+  const handleAddOption = () => {
+    setFormData(prev => ({
       ...prev,
-      [optionName]: value,
+      options: [...prev.options, { name: '', values: [''] }]
     }));
   };
 
-  // Căutăm în coș produsul potrivit (atât după id cât și după variantId)
-  const activeVariantId = activeVariant ? activeVariant.id : null;
-  const currentCartItem = cartItems.find((item) => {
-    const itemVariantId = item.variantId || null;
-    return String(item.id) === String(id) && itemVariantId === activeVariantId;
-  });
+  const handleOptionNameChange = (index, value) => {
+    const newOptions = [...formData.options];
+    newOptions[index].name = value;
+    setFormData(prev => ({ ...prev, options: newOptions }));
+  };
 
-  const cartCount = currentCartItem ? (currentCartItem.number || currentCartItem.quantity || 0) : 0;
+  const handleRemoveOption = (index) => {
+    const newOptions = formData.options.filter((_, i) => i !== index);
+    setFormData(prev => ({ ...prev, options: newOptions }));
+  };
 
-  function addToCart() {
-    if (product) {
-      const productToAdd = {
-        ...product,
-        price: activeVariant ? activeVariant.price : product.price,
-        variantId: activeVariantId, 
-        selectedOptions: { ...selectedOptions },
-        number: 1 // 👈 Setăm numărul inițial la 1 ca să evităm NaN în Redux
-      };
+  const handleAddOptionValue = (optIndex) => {
+    const newOptions = [...formData.options];
+    newOptions[optIndex].values.push('');
+    setFormData(prev => ({ ...prev, options: newOptions }));
+  };
 
-      dispatch(add(productToAdd));
+  const handleOptionValueChange = (optIndex, valIndex, value) => {
+    const newOptions = [...formData.options];
+    newOptions[optIndex].values[valIndex] = value;
+    setFormData(prev => ({ ...prev, options: newOptions }));
+  };
+
+  const handleRemoveOptionValue = (optIndex, valIndex) => {
+    const newOptions = [...formData.options];
+    newOptions[optIndex].values = newOptions[optIndex].values.filter((_, i) => i !== valIndex);
+    setFormData(prev => ({ ...prev, options: newOptions }));
+  };
+
+  const handleAddVariant = () => {
+    setFormData(prev => ({
+      ...prev,
+      variants: [...prev.variants, { sku: '', price: '', stock: '', image: '', combinations: {} }]
+    }));
+  };
+
+  const handleVariantFieldChange = (index, field, value) => {
+    const newVariants = [...formData.variants];
+    newVariants[index][field] = value;
+    setFormData(prev => ({ ...prev, variants: newVariants }));
+  };
+
+  const handleVariantComboChange = (varIndex, optionName, value) => {
+    const newVariants = [...formData.variants];
+    newVariants[varIndex].combinations = {
+      ...newVariants[varIndex].combinations,
+      [optionName]: value
+    };
+    setFormData(prev => ({ ...prev, variants: newVariants }));
+  };
+
+  const handleRemoveVariant = (index) => {
+    const newVariants = formData.variants.filter((_, i) => i !== index);
+    setFormData(prev => ({ ...prev, variants: newVariants }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      if (isEditing) {
+        await api.put(`/api/admin/editProduct/${id}`, formData);
+        const successMsg = 'Product updated successfully!';
+        setSuccess(successMsg);
+        notification.success(successMsg);
+      } else {
+        await api.post('/api/admin/addProduct', formData);
+        const successMsg = 'Product created successfully!';
+        setSuccess(successMsg);
+        notification.success(successMsg);
+      }
+
+      setTimeout(() => {
+        navigate('/products');
+      }, 1500);
+    } catch (err) {
+      const errMsg =
+        err.response?.data?.error ||
+        err.message ||
+        (isEditing ? 'Failed to update product' : 'Failed to create product');
+      setError(errMsg);
+      notification.error(errMsg);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  if (fetching) {
+    return <Loading size='md' />;
   }
 
   return (
-    <div className={styles.mainWrapper}>
-      {isError ? (
-        <div className={styles.error}>
-          An error has occurred. Please try again later.
+    <div className="editProduct">
+      <form onSubmit={handleSubmit}>
+        <h2>{isEditing ? `Edit Product (ID: ${id})` : 'Create New Product'}</h2>
+
+        {error && <div className="form-error">{error}</div>}
+        {success && <div className="form-success">{success}</div>}
+
+        <div className="input-group">
+          <p>Product Name</p>
+          <input type="text" name="name" value={formData.name} onChange={handleChange} required />
         </div>
-      ) : (
-        <>
-          {isLoading || !product ? (
-            <Loading />
-          ) : (
-            <div className={styles.wrapper}>
-              <div className={styles.productWrapper}>
-                <div className={styles.imageWrapper}>
-                  <img src={product.image} alt={product.name} />
-                </div>
-                <div className={styles.info}>
-                  <p className={styles.title}>{product.name}</p>
 
-                  <h3>
-                    Price: ${activeVariant ? activeVariant.price : product.price}
-                  </h3>
+        <div className="input-group">
+          <p>Description</p>
+          <textarea name="description" value={formData.description} onChange={handleChange} rows="3" />
+        </div>
 
-                  {product.options?.map((option) => (
-                    <div key={option.id} className={styles.optionGroup}>
-                      <label htmlFor={`select-${option.id}`}>
-                        <strong>{option.name}: </strong>
-                      </label>
-                      <select
-                        id={`select-${option.id}`}
-                        value={selectedOptions[option.name] || ""}
-                        onChange={(e) => handleOptionChange(option.name, e.target.value)}
-                      >
-                        {option.values.map((val) => (
-                          <option key={val.id} value={val.value}>
-                            {val.value}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
+        <div className="input-group">
+          <p>Top Product:</p>
+          <select name="topProduct" value={formData.topProduct} onChange={handleChange}>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </div>
 
-                  <div className={styles.stockButtonWrapper}>
-                    {activeVariant ? (
-                      <>
-                        <p className={styles.stockInfo}>
-                          {activeVariant.stock > 0
-                            ? `In Stock (${activeVariant.stock} available)`
-                            : "Out of Stock"}
-                        </p>
-                        <button 
-                          className={styles.addButton} 
-                          disabled={activeVariant.stock <= 0} 
-                          onClick={addToCart}
-                        >
-                          {cartCount > 0 ? `${cartCount} items added` : 'Add to Cart'}
-                        </button>
-                      </>
-                    ) : (
-                      <p style={{ color: "red" }}>This combination is currently unavailable.</p>
-                    )}
-                  </div>
+        <div className="input-group input-region">
+          <div className="input-span" style={{ justifyContent: 'space-between' }}>
+            <h3>Options (e.g., Size, Color)</h3>
+            <button type="button" onClick={handleAddOption}>+ Add Option</button>
+          </div>
 
-                </div>
+          {formData.options.map((opt, optIndex) => (
+            <div key={optIndex} className="input-group" style={{ borderLeft: '2px solid #ccc', paddingLeft: '10px', marginTop: '10px' }}>
+              <div className="input-span">
+                <input
+                  type="text"
+                  placeholder="Option Name (e.g., Size)"
+                  value={opt.name}
+                  onChange={(e) => handleOptionNameChange(optIndex, e.target.value)}
+                />
+                <button type="button" onClick={() => handleRemoveOption(optIndex)}>Remove</button>
               </div>
 
-              <div className={styles.productDescription}>{product.description}</div>
+              <div className="input-group">
+                <p>Values:</p>
+                {opt.values.map((val, valIndex) => (
+                  <div key={valIndex} className="input-span">
+                    <input
+                      type="text"
+                      placeholder="Value (e.g., Small, Red)"
+                      value={val}
+                      onChange={(e) => handleOptionValueChange(optIndex, valIndex, e.target.value)}
+                    />
+                    <button type="button" onClick={() => handleRemoveOptionValue(optIndex, valIndex)}>✕</button>
+                  </div>
+                ))}
+                <button type="button" onClick={() => handleAddOptionValue(optIndex)}>+ Add Value</button>
+              </div>
             </div>
-          )}
-        </>
-      )}
+          ))}
+        </div>
+
+        <div className="input-group input-region">
+          <div className="input-span" style={{ justifyContent: 'space-between' }}>
+            <h3>Product Variants</h3>
+            <button type="button" onClick={handleAddVariant}>+ Add Variant</button>
+          </div>
+
+          {formData.variants.map((variant, varIndex) => (
+            <div key={varIndex} className="input-group" style={{ borderLeft: '2px solid #ccc', paddingLeft: '10px', marginTop: '10px' }}>
+              <div className="input-group">
+                <p>SKU</p>
+                <input type="text" value={variant.sku} onChange={(e) => handleVariantFieldChange(varIndex, 'sku', e.target.value)} />
+              </div>
+              <div className="input-group">
+                <p>Price</p>
+                <input type="number" value={variant.price} onChange={(e) => handleVariantFieldChange(varIndex, 'price', e.target.value)} />
+              </div>
+              <div className="input-group">
+                <p>Stock</p>
+                <input type="number" value={variant.stock} onChange={(e) => handleVariantFieldChange(varIndex, 'stock', e.target.value)} />
+              </div>
+              <div className="input-group">
+                <p>Image URL</p>
+                <input type="text" value={variant.image} onChange={(e) => handleVariantFieldChange(varIndex, 'image', e.target.value)} />
+                {variant.image && (
+                  <div style={{ marginTop: '5px' }}>
+                    <img
+                      src={variant.image}
+                      alt="Variant Preview"
+                      style={{ maxWidth: '100px', maxHeight: '100px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #ccc' }}
+                      onError={(e) => { e.target.style.display = 'none'; }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="input-group">
+                <p>Combinations mapping:</p>
+                {formData.options.map((opt, oIdx) => (
+                  <div key={oIdx} className="input-group">
+                    <p style={{ fontSize: '0.9rem' }}>{opt.name || `Option ${oIdx + 1}`}:</p>
+                    <select
+                      value={variant.combinations[opt.name] || ''}
+                      onChange={(e) => handleVariantComboChange(varIndex, opt.name, e.target.value)}
+                    >
+                      <option value="">-- Select Value --</option>
+                      {opt.values.map((v, vIdx) => (
+                        <option key={vIdx} value={v}>{v}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+
+              <button type="button" onClick={() => handleRemoveVariant(varIndex)}>Remove Variant</button>
+            </div>
+          ))}
+        </div>
+
+        <button type="submit" disabled={loading}>
+          {loading ? 'Saving...' : isEditing ? 'Update Product' : 'Create Product'}
+        </button>
+      </form>
     </div>
   );
 }
-
-export default ProductPage;

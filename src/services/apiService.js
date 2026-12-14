@@ -2,7 +2,6 @@ const BASE_URL = 'http://localhost:3000';
 
 class ApiService {
   async request(endpoint, options = {}) {
-
     const { signal, headers, withCredentials = false, ...restOptions } = options;
 
     const config = {
@@ -48,7 +47,32 @@ class ApiService {
     });
   }
 
+  put(endpoint, body, headers = {}, withCredentials = false) {
+    return this.request(endpoint, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(body),
+      withCredentials,
+    });
+  }
 
+  patch(endpoint, body, headers = {}, withCredentials = false) {
+    return this.request(endpoint, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(body),
+      withCredentials,
+    });
+  }
+
+  delete(endpoint, body = null, headers = {}, withCredentials = false) {
+    return this.request(endpoint, {
+      method: 'DELETE',
+      headers,
+      ...(body && { body: JSON.stringify(body) }),
+      withCredentials,
+    });
+  }
 }
 
 export const api = new ApiService();
